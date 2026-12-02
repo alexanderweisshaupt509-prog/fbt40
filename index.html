@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FBT-40 Companion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, technisch, wie ein Gerätedisplay
+   IDEA: das OLED-Display des Armbands, groß auf dem Handy
+   PICTURE: Ringanzeige für Schritte zum Tagesziel + Stundenbalken
+   COLOUR and TYPE: Pflaume-Schwarz, Weiß, Rosé-Akzent, Dämmerung; Inter Tight 300 groß
+   LAYOUT: eine Spalte, Display oben, Aktionen darunter, Verlauf, Einstellungen, Protokoll */
+:root{color-scheme:dark;--bg:#1a0f1f;--card:#24172b;--line:#3a2a44;--ink:#fff;--mute:#b9a9c9;--acc:#ff8fa3;--dusk:#8f7aa8;--deep:#5b4a7a;--ok:#7ee0b0;--err:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 48px}
+h1{font:600 22px/1.1 "Inter Tight",sans-serif;margin:8px 0 2px}
+h2{font:600 18px/1.2 "Inter Tight",sans-serif;margin:0 0 12px}
+.sub{color:var(--mute);font-size:14px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin-top:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--err);flex:none}
+.dot.on{background:var(--ok)}
+.display{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}
+.ring{position:relative;aspect-ratio:1}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .val{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.big{font:300 clamp(34px,10vw,52px)/1 "Inter Tight",sans-serif;white-space:nowrap}
+.lbl{font-size:13px;color:var(--mute)}
+.stats{display:grid;gap:12px}
+.stat b{display:block;font:600 24px/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.bat{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px}
+.bat i{display:block;height:100%;background:var(--ok);width:0}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:#2f2038;color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a0f1f}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.row button{flex:1 1 140px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:140px;border-bottom:1px solid var(--line)}
+.bars div{flex:1;background:var(--dusk);border-radius:3px 3px 0 0;min-height:1px}
+.sleep{display:flex;gap:2px;height:14px;margin-top:6px}
+.sleep div{flex:1;border-radius:2px;background:transparent}
+.sleep .d{background:var(--deep)}.sleep .l{background:var(--dusk)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:8px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+input,select{font:16px Inter,sans-serif;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#160c1a;color:var(--ink);width:100%}
+.full{grid-column:1/-1}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+pre{background:#110814;border-radius:10px;padding:10px;font-size:13px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
+.warn{border-color:#6b3a46;background:#2a1520}
+@media(max-width:420px){.display{grid-template-columns:1fr}.ring{max-width:240px;margin:0 auto;width:100%}form{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>FBT-40 Companion</h1>
+  <p class="sub">Ersatz-App für das newgen medicals Fitness-Armband (Bluetooth-Name „wb013“)</p>
+
+  <div class="card warn" id="nobt" hidden>
+    <h2>Bluetooth im Browser nicht verfügbar</h2>
+    <p class="note">Diese Seite braucht Web Bluetooth. Auf dem iPhone: im Browser <b>Bluefy</b> öffnen. Auf Android und am PC: Chrome oder Edge. Die Seite muss über https geladen sein.</p>
+  </div>
+
+  <section class="card">
+    <div class="display">
+      <div class="ring" aria-label="Schritte zum Tagesziel">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#3a2a44" stroke-width="10"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="#ff8fa3" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
+        <div class="val"><span class="big" id="steps">–</span><span class="lbl">Schritte heute</span><span class="lbl" id="goalTxt"></span></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="lbl">Kalorien</span><b id="kcal">–</b></div>
+        <div class="stat"><span class="lbl">Strecke</span><b id="dist">–</b></div>
+        <div class="stat"><span class="lbl">Akku</span><b id="batt">–</b><div class="bat"><i id="batbar"></i></div></div>
+      </div>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="stat">Nicht verbunden</span></div>
+    <div class="row" style="margin-top:14px">
+      <button class="pri" id="bConnect">Verbinden</button>
+      <button id="bRead" disabled>Werte abrufen</button>
+    </div>
+    <p class="note">Beim Verbinden ggf. kurz die Taste am Armband drücken, damit es sichtbar wird.</p>
+  </section>
+
+  <section class="card">
+    <h2>Verlauf (stündlich)</h2>
+    <div class="row">
+      <button id="bH24" disabled>Letzte 24 Std. laden</button>
+      <button id="bH72" disabled>Letzte 72 Std. laden</button>
+    </div>
+    <div class="prog" aria-hidden="true"><i id="hprog"></i></div>
+    <p class="note" id="hinfo">Noch kein Verlauf geladen.</p>
+    <div style="margin-top:14px">
+      <div class="bars" id="bars"></div>
+      <div class="sleep" id="sleepRow"></div>
+      <div class="axis" id="axis"></div>
+      <div class="legend"><span style="--c:var(--dusk)">Schritte</span><span style="--c:var(--deep)">Tiefschlaf</span><span style="--c:var(--dusk)">Leichtschlaf</span></div>
+    </div>
+    <p class="note" id="hsum"></p>
+  </section>
+
+  <section class="card">
+    <h2>Uhrzeit &amp; Profil übertragen</h2>
+    <form id="prof">
+      <label>Größe (cm)<input id="pH" type="number" min="100" max="250" value="180" inputmode="numeric"></label>
+      <label>Gewicht (kg)<input id="pW" type="number" min="30" max="250" value="80" inputmode="numeric"></label>
+      <label>Schrittlänge (cm)<input id="pS" type="number" min="30" max="150" value="75" inputmode="numeric"></label>
+      <label>Tagesziel (Tsd. Schritte)<input id="pG" type="number" min="1" max="99" value="10" inputmode="numeric"></label>
+      <label>Wecker<select id="pAl"><option value="0">Aus</option><option value="1">Täglich</option></select></label>
+      <label>Weckzeit<input id="pAt" type="time" value="07:00"></label>
+      <label>Bewegungserinnerung<select id="pRe"><option value="0">Aus</option><option value="1">Täglich</option></select></label>
+      <label>Erinnern alle (Min.)<input id="pRi" type="number" min="15" max="240" value="60" inputmode="numeric"></label>
+      <label>Erinnern von (Uhr)<input id="pRs" type="number" min="0" max="23" value="9" inputmode="numeric"></label>
+      <label>Erinnern bis (Uhr)<input id="pRu" type="number" min="0" max="23" value="18" inputmode="numeric"></label>
+      <button class="pri full" id="bSync" type="submit" disabled>Uhrzeit &amp; Profil senden</button>
+    </form>
+    <p class="note">Setzt Datum und Uhrzeit des Handys aufs Armband. Weckzeit, Erinnerung und Tagesziel sind aus der Original-App abgeleitet, aber nicht am Gerät getestet.</p>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Experten: Protokoll &amp; Rohbefehle</summary>
+      <div class="row" style="margin-top:8px">
+        <button id="bVer" disabled>Firmware-Version</button>
+        <button id="bCopy">Protokoll kopieren</button>
+      </div>
+      <form id="raw" style="margin-top:12px">
+        <label class="full">Opcode + Daten (Hex, z. B. „B1“). AA-Kopf und Prüfsumme werden ergänzt.<input id="rawIn" placeholder="B1" autocomplete="off"></label>
+        <button class="full" id="bRaw" type="submit" disabled>Senden</button>
+      </form>
+      <p class="note">Gesperrt: 01 (löscht alle Daten am Armband) und F8 (Firmware-Update).</p>
+      <pre id="log"></pre>
+    </details>
+  </section>
+</main>
+<script>
+{
+const SVC=0xfff0, CHR=0xfff1;
+const $=id=>document.getElementById(id);
+const BLOCKED=[0x01,0xF8];
+let dev=null, ch=null, waiter=null, busy=false;
+
+const hex=a=>[...a].map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+function log(t){const l=$('log');const ts=new Date().toLocaleTimeString('de-DE');l.textContent=(ts+'  '+t+'\n'+l.textContent).slice(0,20000);}
+
+// Befehl: 20 Byte, [0]=AA, [1]=Opcode, [2..18]=Daten, [19]=Summe(0..18) mod 256
+function cmd(op,data=[]){const b=new Uint8Array(20);b[0]=0xAA;b[1]=op;data.slice(0,17).forEach((v,i)=>b[2+i]=v&255);let s=0;for(let i=0;i<19;i++)s+=b[i];b[19]=s&255;return b;}
+
+function store(k,v){try{localStorage.setItem('fbt40_'+k,JSON.stringify(v))}catch(e){}}
+function load(k,d){try{const v=localStorage.getItem('fbt40_'+k);return v?JSON.parse(v):d}catch(e){return d}}
+
+function setConn(on,txt){$('dot').classList.toggle('on',on);$('stat').textContent=txt;
+  ['bRead','bH24','bH72','bSync','bVer','bRaw'].forEach(id=>$(id).disabled=!on);
+  $('bConnect').textContent=on?'Trennen':'Verbinden';}
+
+function onNotify(e){const v=new Uint8Array(e.target.value.buffer);log('← '+hex(v));
+  const i=v.indexOf(0xAA);const r=i>=0?v.slice(i):v;
+  if(waiter){const w=waiter;waiter=null;clearTimeout(w.t);w.res(r);}}
+
+async function send(op,data,wait=true,ms=2500){
+  if(!ch)throw new Error('Nicht verbunden');
+  if(BLOCKED.includes(op))throw new Error('Opcode gesperrt');
+  const b=cmd(op,data);log('→ '+hex(b));
+  const p=wait?new Promise(res=>{waiter={res,t:setTimeout(()=>{waiter=null;res(null)},ms)}}):null;
+  if(ch.writeValueWithResponse)await ch.writeValueWithResponse(b);else await ch.writeValue(b);
+  return p;}
+
+async function connect(){
+  if(dev&&dev.gatt.connected){dev.gatt.disconnect();return;}
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'wb'},{services:[SVC]}],optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',()=>{ch=null;setConn(false,'Verbindung getrennt');log('Getrennt');});
+    setConn(false,'Verbinde mit '+(dev.name||'Armband')+' …');
+    const g=await dev.gatt.connect();
+    const s=await g.getPrimaryService(SVC);
+    ch=await s.getCharacteristic(CHR);
+    ch.addEventListener('characteristicvaluechanged',onNotify);
+    await ch.startNotifications();
+    setConn(true,'Verbunden mit '+(dev.name||'Armband'));log('Verbunden: '+(dev.name||''));
+    // wie Original-App: zuerst Anzeigeformat (24 h, metrisch), dann Tageswerte
+    await send(0xD1,[0,0]);
+    await readNow();
+  }catch(e){log('Fehler: '+e.message);if(!ch)setConn(false,'Nicht verbunden ('+e.message+')');}
+}
+
+function stride(){return Math.max(30,+$('pS').value||75);}
+function goal(){return (Math.max(1,+$('pG').value||10))*1000;}
+
+function showToday(d){
+  $('steps').textContent=d.steps.toLocaleString('de-DE');
+  $('kcal').textContent=d.kcal.toLocaleString('de-DE')+' kcal';
+  $('dist').textContent=(d.steps*stride()/100000).toLocaleString('de-DE',{maximumFractionDigits:2})+' km';
+  $('batt').textContent=d.bat+' %';$('batbar').style.width=Math.min(100,d.bat)+'%';
+  const g=goal(),p=Math.min(1,d.steps/g);
+  $('arc').setAttribute('stroke-dashoffset',(326.7*(1-p)).toFixed(1));
+  $('goalTxt').textContent=Math.round(p*100)+' % von '+g.toLocaleString('de-DE');}
+
+async function readNow(){
+  if(busy)return;busy=true;$('stat').textContent='Lese Tageswerte …';
+  try{const r=await send(0xB1,[]);
+    if(!r){log('Keine Antwort auf B1');$('stat').textContent='Keine Antwort vom Armband';return;}
+    if(r[18]===0x0F){log('Antwort ungültig (0F)');return;}
+    const d={steps:r[1]|r[2]<<8,kcal:r[5]|r[6]<<8,bat:r[9],at:Date.now()};
+    showToday(d);store('today',d);$('stat').textContent='Verbunden · aktualisiert '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){log('Fehler: '+e.message)}finally{busy=false}}
+
+// Stundenwerte: Anfrage A1 <Stunden zurück>; Antwort [1]=Stunden zurück, [2,3]=Schritte, [4,5]=kcal, [6]=Schlafwert (FF=keiner, <10 tief, sonst leicht)
+async function history(n){
+  if(busy)return;busy=true;const now=new Date();now.setMinutes(0,0,0);
+  const hist=load('hist',{});let got=0;
+  try{for(let h=0;h<n;h++){
+      const r=await send(0xA1,[h],true,2000);$('hprog').style.width=((h+1)/n*100)+'%';
+      if(!r||r[1]!==h)continue;
+      const t=new Date(now.getTime()-h*3600e3);const a=r[6];
+      hist[t.getTime()]={steps:r[2]|r[3]<<8,kcal:r[4]|r[5]<<8,sl:a===0xFF?0:(a<10||a>=254?2:1)};got++;
+      await new Promise(z=>setTimeout(z,120));}
+    store('hist',hist);$('hinfo').textContent=got+' von '+n+' Stunden geladen.';
+  }catch(e){log('Fehler: '+e.message);$('hinfo').textContent='Abbruch: '+e.message;}
+  finally{busy=false;drawHist(n);}}
+
+function drawHist(n=load('span',24)){
+  store('span',n);const hist=load('hist',{});const now=new Date();now.setMinutes(0,0,0);
+  const rows=[];for(let h=n-1;h>=0;h--){const t=now.getTime()-h*3600e3;rows.push({t,...(hist[t]||{steps:0,kcal:0,sl:0,none:!hist[t]})});}
+  const max=Math.max(100,...rows.map(r=>r.steps));
+  $('bars').innerHTML=rows.map(r=>`<div style="height:${(r.steps/max*100).toFixed(1)}%;opacity:${r.none?.25:1}" title="${new Date(r.t).toLocaleString('de-DE',{weekday:'short',hour:'2-digit'})} Uhr: ${r.steps} Schritte"></div>`).join('');
+  $('sleepRow').innerHTML=rows.map(r=>`<div class="${r.sl===2?'d':r.sl===1?'l':''}"></div>`).join('');
+  const f=t=>new Date(t).toLocaleString('de-DE',{weekday:'short',hour:'2-digit'})+' Uhr';
+  $('axis').innerHTML=`<span>${f(rows[0].t)}</span><span>jetzt</span>`;
+  const st=rows.reduce((s,r)=>s+r.steps,0),deep=rows.filter(r=>r.sl===2).length,light=rows.filter(r=>r.sl===1).length;
+  $('hsum').textContent=Object.keys(hist).length?`${st.toLocaleString('de-DE')} Schritte in ${n} Std. · Schlaf: ${deep} Std. tief, ${light} Std. leicht`:'';}
+
+async function syncProfile(e){e.preventDefault();if(busy)return;busy=true;
+  try{const d=new Date();const [ah,am]=($('pAt').value||'07:00').split(':').map(Number);
+    const al=+$('pAl').value,re=+$('pRe').value;
+    const data=[d.getFullYear()%100,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),
+      +$('pH').value,+$('pW').value,stride(),
+      al?0x7F:0,ah,am,0,
+      re?0x7F:0,+$('pRs').value,+$('pRu').value,Math.min(255,+$('pRi').value||60),
+      Math.min(255,goal()/1000)];
+    store('profile',{h:$('pH').value,w:$('pW').value,s:$('pS').value,g:$('pG').value,al:$('pAl').value,at:$('pAt').value,re:$('pRe').value,ri:$('pRi').value,rs:$('pRs').value,ru:$('pRu').value});
+    const r=await send(0x00,data);log(r?'Profil bestätigt':'Profil gesendet (keine Antwort)');
+    $('stat').textContent='Uhrzeit & Profil übertragen';
+  }catch(err){log('Fehler: '+err.message)}finally{busy=false}}
+
+async function version(){try{const r=await send(0xB2,[]);log(r?'Version: '+hex(r)+'  „'+String.fromCharCode(...r.slice(1,19).filter(c=>c>31&&c<127))+'“':'Keine Antwort');}catch(e){log('Fehler: '+e.message)}}
+
+async function raw(e){e.preventDefault();const b=($('rawIn').value.match(/[0-9a-f]{2}/gi)||[]).map(x=>parseInt(x,16));
+  if(!b.length)return;try{const r=await send(b[0],b.slice(1));if(!r)log('Keine Antwort');}catch(err){log('Fehler: '+err.message)}}
+
+const p=load('profile',null);
+if(p){$('pH').value=p.h;$('pW').value=p.w;$('pS').value=p.s;$('pG').value=p.g;$('pAl').value=p.al;$('pAt').value=p.at;$('pRe').value=p.re;$('pRi').value=p.ri;$('pRs').value=p.rs;$('pRu').value=p.ru;}
+const t=load('today',null);if(t)showToday(t);
+drawHist();
+if(!navigator.bluetooth){$('nobt').hidden=false;$('bConnect').disabled=true;}
+$('bConnect').addEventListener('click',connect);
+$('bRead').addEventListener('click',readNow);
+$('bH24').addEventListener('click',()=>history(24));
+$('bH72').addEventListener('click',()=>history(72));
+$('prof').addEventListener('submit',syncProfile);
+$('bVer').addEventListener('click',version);
+$('raw').addEventListener('submit',raw);
+$('bCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('bCopy').textContent='Kopiert';}catch(e){$('bCopy').textContent='Kopieren nicht möglich';}});
+}
+</script>
+</body>
+</html>
